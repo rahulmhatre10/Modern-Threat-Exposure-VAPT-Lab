@@ -1,0 +1,16 @@
+﻿Service,Method,Endpoint,Auth_Required,Linked_Tests,Observed_Status,Notes
+Frontend,GET,/,No,Baseline,200 OK,crAPI web interface connectivity check
+Identity,POST,/identity/api/auth/login,No,"API-001; API-005","200 OK / 401 Unauthorized","Valid JWT issued; no visible rate-limit headers on wrong password"
+Identity,POST,/identity/api/auth/forget-password,No,API-005,Observed via MailHog,"6 OTP emails delivered in ~1 min; confirm direct Postman call"
+Identity,GET,/identity/api/v2/user/dashboard,Yes (Bearer JWT),"API-001; API-003; API-004; API-005","200 OK / 404 No Auth","Post-logout JWT still 200 OK; 6.21 MB inline video response"
+Identity,GET,/identity/api/v2/vehicle/vehicles,Yes (Bearer JWT),"API-002; API-004",200 OK,"Exposes id, uuid, pincode, vin, previousOwners"
+Identity,GET,/identity/api/v2/vehicle/{vehicleId}/location,Yes (Bearer JWT),API-002,200 OK,"Cross-account UUID access; verify /location suffix"
+Identity,DELETE,/identity/api/v2/user/videos/{video_id},Yes (Bearer JWT),API-003,"404 HTTP / 403 JSON","Tested ID 6; message hints at admin API"
+Identity,DELETE,/identity/api/v2/admin/videos/{video_id},Yes (Admin expected),API-003,200 OK,"Tested ID 6; ROLE_USER deleted Account B video"
+Community,GET,/community/api/v2/community/posts/recent,Yes (Bearer JWT),API-004,200 OK,"Leaks author email, vehicleid, authorid, created_at"
+Workshop,GET,/workshop/api/shop/products?limit=30&offset=0,Yes (Bearer JWT),API-005,"200 OK / 401 No Auth","Returns 2 products; JWT auth enforced"
+Workshop,GET,/workshop/api/shop/orders/{order_id},Yes (Bearer JWT),API-004,200 OK,"Tested ID 6; baseline order and masked payment data"
+Workshop,PUT,/workshop/api/shop/orders/{order_id},Yes (Bearer JWT),API-004,200 OK,"Tested ID 6; altered quantity to 10 and status to returned"
+Workshop,POST,/workshop/api/merchant/contact_mechanic,Yes (Bearer JWT),API-005,200 OK,"Accepted number_of_repeats: 5 and mechanic_api URL"
+Workshop,POST,/workshop/api/mechanic/receive_report,Unverified,API-005,Referenced only,"Callback URL inside contact_mechanic body"
+Workshop,GET,/workshop/api/mechanic/mechanic_report?report_id=[REPORT_ID],Unverified,API-005,Referenced only,"Link returned by contact_mechanic response"
