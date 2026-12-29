@@ -1,0 +1,7 @@
+Project: Modern Threat Exposure & VAPT Assessment Lab
+Objective: Perform authorized web, API, and network security assessments inside an isolated local lab.
+Testing Workstation: Kali Linux (192.168.131.130) + Windows 11 Host (Postman, Excel)
+Network Target: Windows 10 VM (192.168.131.131)
+Application Targets: OWASP Juice Shop (:3000) & OWASP crAPI v1.1.5 (:8888)
+Tools: Burp Suite Community v2023.7.3, OWASP ZAP v2.13.0, Postman, Nmap 7.94, Wireshark, Docker Desktop, PowerShell, Microsoft Excel
+Scope: Isolated local lab only. Zero external/production systems targeted.
