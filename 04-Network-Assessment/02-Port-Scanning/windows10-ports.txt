@@ -1,0 +1,10 @@
+# Nmap 7.94 scan initiated Tue Dec 22 06:11:29 2026 as: nmap -sT -Pn -p 1-1000 -oN windows10-ports.txt 192.168.131.131
+Nmap scan report for 192.168.131.131
+Host is up (0.00053s latency).
+Not shown: 997 closed tcp ports (conn-refused)
+PORT    STATE SERVICE
+135/tcp open  msrpc
+139/tcp open  netbios-ssn
+445/tcp open  microsoft-ds
+
+# Nmap done at Tue Dec 22 06:11:43 2026 -- 1 IP address (1 host up) scanned in 14.53 seconds
