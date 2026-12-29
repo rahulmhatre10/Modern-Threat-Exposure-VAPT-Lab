@@ -1,0 +1,47 @@
+[SANITIZED PORTFOLIO COPY — See Modern-Threat-Exposure-VAPT-Final-Complete.xlsx for authoritative Phase 7-8 statuses]
+
+Finding ID: API-005
+
+Name:
+Unrestricted Resource Consumption / Missing API Resource Controls
+
+Affected endpoints:
+- POST /identity/api/auth/login
+- POST /identity/api/auth/forget-password (observed via MailHog at localhost:8025)
+- GET /workshop/api/shop/products?limit=30&offset=0
+- POST /workshop/api/merchant/contact_mechanic
+- GET /identity/api/v2/user/dashboard (cross-reference API-003: 6.21 MB inline video response)
+
+Controls checked:
+- Login rate limiting / lockout (POST /identity/api/auth/login): Not observed (401 Unauthorized returned with no visible X-RateLimit-* or Retry-After headers; confirm total wrong-password attempt count in your own log)
+- OTP / forgot-password rate limiting (MailHog): Missing (6 OTP emails delivered to [ACCOUNT_A_EMAIL_REDACTED] within ~1 minute)
+- Authentication requirement (GET /workshop/api/shop/products): Present (401 Unauthorized — "JWT Token required!")
+- Pagination / max limit cap (GET /workshop/api/shop/products): Inconclusive (limit=30&offset=0 accepted, but catalog only has 2 items and limit=100 was not captured)
+- Repeat-count bounds (POST /workshop/api/merchant/contact_mechanic): Not enforced at value 5 (number_of_repeats: 5 accepted with 200 OK)
+- Response payload sizing (cross-reference API-003): Weak (6.21 MB JSON payload returned inline when a video was attached)
+
+Expected:
+- Login and password-reset OTP endpoints should enforce throttling/rate limits (HTTP 429 Too Many Requests with Retry-After headers) after repeated requests.
+- Pagination parameters (limit) and action parameters (number_of_repeats) should enforce strict server-side maximum bounds.
+- Protected endpoints should require valid JWT authentication and return 401 Unauthorized without one.
+- Large binary files should be served via dedicated file/streaming URLs rather than embedded inline in routine JSON dashboard responses.
+
+Actual:
+1. Login Header Check: POST /identity/api/auth/login with wrong password ("[WRONG_TEST_PASSWORD_REDACTED]") for [ACCOUNT_A_EMAIL_REDACTED] returned 401 Unauthorized (76 ms, 568 B). Visible response headers included Server: openresty/1.27.1.2, X-Content-Type-Options: nosniff, X-Xss-Protection: 0, Cache-Control: no-cache, no-store, max-age=0, must-revalidate, and Strict-Transport-Security: max-age=31536000 ; includeSubDomains (sent over HTTP). No X-RateLimit-* or Retry-After headers appeared in the visible header pane (note: verify scrolled header lines below HSTS).
+2. Forgot-Password / OTP Flooding Check: MailHog (localhost:8025) showed Inbox (8) with 6 separate "crAPI OTP" emails sent from [SENDER_EMAIL_REDACTED] to [ACCOUNT_A_EMAIL_REDACTED] within ~1 minute (517 B-518 B each), alongside the 2 earlier "Welcome to crAPI" emails (3 hours ago). No throttling or cooldown was observed across those 6 OTP emails.
+3. Products Pagination & Auth Check (Authenticated): GET /workshop/api/shop/products?limit=30&offset=0 with Bearer Token returned 200 OK (42 ms, 573 B) containing 2 products (id: 2 "Wheel" at $10.00, id: 1 "Seat" at $10.00), credit: 190.0, next_offset: null, previous_offset: null, count: 2. (Headers tab showed 11 headers, not expanded in capture.)
+4. Products Auth Check (Unauthenticated): GET /workshop/api/shop/products?limit=30&offset=0 with No Auth returned 401 Unauthorized (11 ms, 395 B) with JSON {"message": "JWT Token required!"}. Authentication enforcement passed on this endpoint.
+5. Contact Mechanic Repeat Parameter: POST /workshop/api/merchant/contact_mechanic (mechanic_code: "[MECHANIC_CODE_REDACTED]", vin: "[VIN_A_REDACTED]", mechanic_api: "http://localhost:8888/workshop/api/mechanic/receive_report", repeat_request_if_failed: false, number_of_repeats: 5) returned 200 OK (98 ms, 493 B) with response_from_mechanic_api: {"id": 6, "sent": true, "report_link": "http://localhost:8888/workshop/api/mechanic/mechanic_report?report_id=[REPORT_ID]"} and status: 200.
+6. Response Payload Size (cross-reference API-003): GET /identity/api/v2/user/dashboard returned 6.21 MB inline when Account B had an uploaded video attached (video_id: 6).
+
+Status:
+Fail (Partial Pass on /workshop/api/shop/products JWT authentication enforcement)
+
+Impact:
+Missing OTP rate limiting enables email/OTP flooding and increases brute-force risk against password-reset flows. Accepting client-controlled repeat counts (number_of_repeats) and a client-supplied mechanic_api callback URL creates abuse and potential SSRF risk (SSRF not exploited in this low-volume test). Inline 6.21 MB JSON payloads increase memory and bandwidth consumption per dashboard request. Additionally, the Server: openresty/1.27.1.2 header discloses web server version details, and X-Xss-Protection: 0 explicitly disables legacy XSS filtering metadata.
+
+Remediation:
+- Enforce per-IP and per-account rate limiting returning HTTP 429 Too Many Requests with Retry-After headers on login, password-reset/OTP, and shop endpoints.
+- Enforce strict server-side maximum caps on pagination limits and reject or remove client-controlled repeat parameters (number_of_repeats), as well as restrict outbound callback URLs (mechanic_api) with a strict allowlist.
+- Set maximum upload/request size caps at the API gateway and serve uploaded media via dedicated object-storage or streaming URLs rather than inline base64 JSON.
+- Suppress detailed Server version banners at the reverse proxy layer and avoid sending HSTS over plain HTTP in non-TLS environments.
