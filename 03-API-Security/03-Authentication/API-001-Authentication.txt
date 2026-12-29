@@ -1,0 +1,35 @@
+[SANITIZED PORTFOLIO COPY — See Modern-Threat-Exposure-VAPT-Final-Complete.xlsx for authoritative Phase 7-8 statuses]
+
+Finding ID: API-001
+
+Name:
+Broken Authentication / Session Enforcement
+
+Affected endpoints:
+- POST /identity/api/auth/login
+- GET /identity/api/v2/user/dashboard
+
+Expected:
+- Valid credentials return an authentication token.
+- Protected endpoints (GET /identity/api/v2/user/dashboard) return 200 OK with a valid Bearer token.
+- Unauthenticated requests (No Auth) and requests using a logged-out token must be rejected with 401 Unauthorized.
+
+Actual:
+1. Connectivity: GET http://localhost:8888 returned 200 OK (crAPI web interface reachable).
+2. Login: POST /identity/api/auth/login with Account A ([ACCOUNT_A_EMAIL_REDACTED]) returned 200 OK with a Bearer JWT token (mfaRequired: false).
+3. Authenticated Access: GET /identity/api/v2/user/dashboard with Account A's Bearer token returned 200 OK with user profile data (id: 8, name: vaptusera, role: ROLE_USER).
+4. Unauthenticated Access (No Auth): GET /identity/api/v2/user/dashboard with Auth type set to "No Auth" returned 404 Not Found with message "Given Email is not registered!" instead of 401 Unauthorized. Access to user data was blocked, but the status code and error message are non-standard.
+5. Post-Logout Token Test: After logging out of crAPI in the browser, re-sending GET /identity/api/v2/user/dashboard with the old Bearer token still returned 200 OK with Account A's user profile data. The server did not invalidate the token on logout.
+
+Status:
+Fail
+
+Impact:
+Two authentication/session weaknesses were confirmed:
+- The JWT Bearer token remains valid after logout, allowing a previously issued or intercepted token to continue accessing protected user endpoints until it expires.
+- Unauthenticated requests return 404 Not Found ("Given Email is not registered!") instead of 401 Unauthorized, reflecting improper authentication error handling (and potentially misleading monitoring/alerting rules that look for 401 responses).
+
+Remediation:
+- Implement server-side token revocation/blocklisting on logout so logged-out JWTs are immediately rejected.
+- Enforce short JWT expiration times alongside secure refresh-token rotation.
+- Return 401 Unauthorized with a generic error message whenever an authentication token is missing, invalid, expired, or revoked.
