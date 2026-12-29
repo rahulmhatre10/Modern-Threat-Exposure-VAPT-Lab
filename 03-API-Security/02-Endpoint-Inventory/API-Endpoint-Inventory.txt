@@ -1,0 +1,73 @@
+[SANITIZED PORTFOLIO COPY — See Modern-Threat-Exposure-VAPT-Final-Complete.xlsx for authoritative Phase 7-8 statuses]
+
+﻿================================================================================
+OWASP crAPI — API ENDPOINT INVENTORY (PHASE 5)
+================================================================================
+Base URL   : http://localhost:8888
+Email Sink : http://localhost:8025 (MailHog)
+Date       : December 21, 2026
+Note       : No real passwords or JWT tokens stored in this inventory.
+
+1. IDENTITY SERVICE (/identity)
+- POST   /identity/api/auth/login
+  Auth: None | Test: API-001, API-005
+  Purpose: Authenticate user and issue Bearer JWT (200 valid / 401 invalid)
+
+- POST   /identity/api/auth/forget-password
+  Auth: None | Test: API-005 (inferred via 6 MailHog OTP emails; confirm call)
+  Purpose: Trigger password-reset OTP email
+
+- GET    /identity/api/v2/user/dashboard
+  Auth: Bearer JWT | Test: API-001, API-003, API-004, API-005
+  Purpose: Retrieve user profile, role, credit balance, and video payload
+
+- GET    /identity/api/v2/vehicle/vehicles
+  Auth: Bearer JWT | Test: API-002, API-004
+  Purpose: List authenticated user's vehicles (id, uuid, pincode, vin)
+
+- GET    /identity/api/v2/vehicle/{vehicleId}/location
+  Auth: Bearer JWT | Test: API-002 (verify full /location suffix on URL captures)
+  Purpose: Retrieve vehicle GPS location and owner details by UUID
+
+- DELETE /identity/api/v2/user/videos/{video_id}
+  Auth: Bearer JWT | Test: API-003 (tested ID 6)
+  Purpose: User-level video deletion endpoint (HTTP 404 / JSON 403)
+
+- DELETE /identity/api/v2/admin/videos/{video_id}
+  Auth: Bearer JWT (should require Admin) | Test: API-003 (tested ID 6)
+  Purpose: Admin-level video deletion endpoint (accepted ROLE_USER with 200 OK)
+
+2. COMMUNITY SERVICE (/community)
+- GET    /community/api/v2/community/posts/recent
+  Auth: Bearer JWT | Test: API-004
+  Purpose: Fetch recent forum posts (exposes author email & vehicleid)
+
+3. WORKSHOP SERVICE (/workshop)
+- GET    /workshop/api/shop/products?limit=30&offset=0
+  Auth: Bearer JWT | Test: API-005
+  Purpose: List paginated shop products (401 on No Auth)
+
+- GET    /workshop/api/shop/orders/{order_id}
+  Auth: Bearer JWT | Test: API-004 (tested ID 6)
+  Purpose: Fetch order and masked payment metadata
+
+- PUT    /workshop/api/shop/orders/{order_id}
+  Auth: Bearer JWT | Test: API-004 (tested ID 6)
+  Purpose: Update order quantity/status (Mass Assignment confirmed)
+
+- POST   /workshop/api/merchant/contact_mechanic
+  Auth: Bearer JWT | Test: API-005
+  Purpose: Submit mechanic report (accepted number_of_repeats: 5)
+
+- [Ref]  /workshop/api/mechanic/receive_report
+  Referenced in mechanic_api field of contact_mechanic (not directly tested)
+
+- [Ref]  /workshop/api/mechanic/mechanic_report?report_id=[REPORT_ID]
+  Returned in report_link field of contact_mechanic (not directly tested)
+
+4. WEB UI & SUPPORTING ENDPOINTS
+- GET    http://localhost:8888/                (crAPI frontend connectivity)
+- GET    http://localhost:8888/my profile      (Video upload UI)
+- GET    http://localhost:8888/shop            (Shop UI / balance view)
+- GET    http://localhost:8025/#               (MailHog email capture UI)
+================================================================================
