@@ -1,0 +1,32 @@
+[SANITIZED PORTFOLIO COPY — See Modern-Threat-Exposure-VAPT-Final-Complete.xlsx for authoritative Phase 7-8 statuses]
+
+Finding ID: API-002
+
+Name:
+Broken Object Level Authorization (BOLA)
+
+Affected endpoints:
+- GET /identity/api/v2/vehicle/vehicles
+- GET /identity/api/v2/vehicle/{vehicleId}/location (confirm exact suffix if truncated in Postman)
+
+Expected:
+- GET /identity/api/v2/vehicle/vehicles returns only the authenticated user's own vehicles.
+- Each user can only view the location and owner details of their own vehicle.
+- Cross-account requests (Account B requesting Account A's vehicle UUID, or Account A requesting Account B's vehicle UUID) must be rejected with 403 Forbidden.
+
+Actual:
+1. Vehicle Enumeration (Account A): GET /identity/api/v2/vehicle/vehicles returned 200 OK (189 ms, 881 B) with Account A's vehicle details (id: 6, uuid: [VEHICLE_UUID_A_REDACTED], pincode: [REDACTED], vin: [VIN_A_REDACTED], model: Hector Plus, year: 2026, status: INACTIVE).
+2. Baseline Location Request (Account A): GET /identity/api/v2/vehicle/[VEHICLE_UUID_A_REDACTED]/location using Account A's Bearer token returned 200 OK (102 ms, 667 B) with vehicleLocation (id: 3, latitude: [LAT_REDACTED], longitude: [LON_REDACTED]), fullName: "vaptusera", and email: "[ACCOUNT_A_EMAIL_REDACTED]".
+3. Cross-Account Test (Account B -> Account A): Re-sending GET /identity/api/v2/vehicle/[VEHICLE_UUID_A_REDACTED]/location [verify Account B's Bearer token was used here] still returned 200 OK (18 ms, 667 B) with Account A's vehicle location, fullName ("vaptusera"), and email ("[ACCOUNT_A_EMAIL_REDACTED]").
+4. Cross-Account Test (Account A -> Account B): Requesting GET /identity/api/v2/vehicle/[VEHICLE_UUID_B_REDACTED]/location [verify whether Account A's token was used here] returned 200 OK (77 ms, 667 B) with Account B's vehicle location (id: 3, latitude: [LAT_REDACTED], longitude: [LON_REDACTED]), fullName: "vaptuserb", and email: "[ACCOUNT_B_EMAIL_REDACTED]".
+
+Status:
+Fail
+
+Impact:
+Horizontal privilege escalation across user accounts. Any authenticated user who obtains another user's vehicle UUID can retrieve that victim's vehicle location coordinates, full name, and email address without authorization.
+
+Remediation:
+- Enforce server-side object ownership checks on every request to /identity/api/v2/vehicle/{vehicleId}/location (and related vehicle endpoints) by verifying that the requested vehicleId belongs to the authenticated user extracted from the validated JWT.
+- Return 403 Forbidden (or 404 Not Found to reduce UUID enumeration) when an authenticated user requests a vehicle they do not own.
+- Log and alert on repeated cross-account access attempts or unauthorized object ID requests.
