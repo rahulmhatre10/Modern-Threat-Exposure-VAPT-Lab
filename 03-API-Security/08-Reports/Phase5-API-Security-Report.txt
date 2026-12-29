@@ -1,0 +1,299 @@
+[SANITIZED PORTFOLIO COPY — See Modern-Threat-Exposure-VAPT-Final-Complete.xlsx for authoritative Phase 7-8 statuses]
+
+﻿================================================================================
+PHASE 5 — API SECURITY ASSESSMENT REPORT (OWASP crAPI)
+================================================================================
+Assessment Date   : December 21, 2026
+Target Environment: OWASP crAPI (Docker Desktop / WSL 2, local lab)
+Base URL          : http://localhost:8888
+Email Sink        : http://localhost:8025 (MailHog)
+Tools Used        : Postman, MailHog, Browser (Chrome), Docker Compose
+Framework         : OWASP API Security Top 10 (2023)
+
+Test Accounts (Lab Only — Credentials & Tokens Redacted):
+- Account A: id 8 | name: vaptusera | email: [ACCOUNT_A_EMAIL_REDACTED] | role: ROLE_USER
+- Account B: id 9 | name: vaptuserb | email: [ACCOUNT_B_EMAIL_REDACTED] | role: ROLE_USER
+
+--------------------------------------------------------------------------------
+EXECUTIVE SUMMARY
+--------------------------------------------------------------------------------
+Five API security test cases (API-001 through API-005) were executed against
+OWASP crAPI using low-volume, non-destructive testing. All five areas showed
+security weaknesses; only JWT enforcement on GET /workshop/api/shop/products
+passed as expected.
+
+ID       | OWASP API 2023 Category                     | Status
+---------+---------------------------------------------+-----------------------
+API-001  | API2:2023 — Broken Authentication           | Fail
+API-002  | API1:2023 — BOLA (Object Level Authz)       | Fail
+API-003  | API5:2023 — BFLA (Function Level Authz)     | Fail
+API-004  | API3:2023 — BOPLA (Property Level Authz)    | Fail
+API-005  | API4:2023 — Unrestricted Resource Consump.  | Fail (Partial Pass)
+
+--------------------------------------------------------------------------------
+API-001 — BROKEN AUTHENTICATION / SESSION ENFORCEMENT (API2:2023)
+--------------------------------------------------------------------------------
+Status: Fail
+
+Affected Endpoints:
+- POST /identity/api/auth/login
+- GET  /identity/api/v2/user/dashboard
+
+Expected:
+- Valid credentials issue an authentication token.
+- Protected endpoints return 200 OK with a valid Bearer token.
+- Missing (No Auth) or logged-out tokens are rejected with 401 Unauthorized.
+
+Actual Findings:
+1. Connectivity: GET http://localhost:8888 returned 200 OK (6 ms, 1.42 KB).
+2. Login: POST /identity/api/auth/login for [ACCOUNT_A_EMAIL_REDACTED] returned 200 OK
+   (221 ms, 1.01 KB) with a Bearer JWT token and "mfaRequired": false.
+   [Credentials and JWT redacted]
+3. Authenticated Access: GET /identity/api/v2/user/dashboard with Account A's
+   Bearer token returned 200 OK (43 ms, 681 B) showing id: 8, name: vaptusera,
+   available_credit: 100.0, video_id: 0, role: ROLE_USER.
+4. Unauthenticated Access (No Auth): GET /identity/api/v2/user/dashboard
+   returned 404 Not Found (21 ms, 550 B) with message
+   "Given Email is not registered! " instead of 401 Unauthorized.
+5. Post-Logout Token Test: After logging out in the browser, re-sending
+   GET /identity/api/v2/user/dashboard with the old Bearer token still returned
+   200 OK with Account A's profile data.
+
+Impact:
+- Stateless JWTs remain usable after logout until expiration, increasing risk
+  if a token is intercepted or stolen.
+- Returning 404 instead of 401 with an account-specific message weakens
+  standard authentication error handling and monitoring.
+
+Remediation:
+- Implement server-side token revocation/blocklisting on logout.
+- Use short-lived JWTs with secure refresh-token rotation.
+- Return 401 Unauthorized with a generic error message for missing, invalid,
+  expired, or revoked tokens.
+
+Evidence Folder: 03-API-Security/03-Authentication/
+
+--------------------------------------------------------------------------------
+API-002 — BROKEN OBJECT LEVEL AUTHORIZATION / BOLA (API1:2023)
+--------------------------------------------------------------------------------
+Status: Fail
+
+Affected Endpoints:
+- GET /identity/api/v2/vehicle/vehicles
+- GET /identity/api/v2/vehicle/{vehicleId}/location
+  (confirm full path suffix on truncated Postman URL captures)
+
+Expected:
+- Users can only access their own vehicles and location data.
+- Cross-account requests for another user's vehicle UUID return 403 Forbidden.
+
+Actual Findings:
+1. Vehicle Enumeration (Account A): GET /identity/api/v2/vehicle/vehicles
+   returned 200 OK (189 ms, 881 B) with id: 6,
+   uuid: [VEHICLE_UUID_A_REDACTED], pincode: [REDACTED],
+   vin: [VIN_A_REDACTED], year: 2026, status: INACTIVE, model: Hector Plus.
+2. Baseline Location (Account A):
+   GET /identity/api/v2/vehicle/[VEHICLE_UUID_A_REDACTED]/location
+   returned 200 OK (102 ms, 667 B) with vehicleLocation id: 3
+   (latitude: [LAT_REDACTED], longitude: [LON_REDACTED]), fullName: vaptusera,
+   email: [ACCOUNT_A_EMAIL_REDACTED].
+3. Cross-Account Test (Account B -> Account A): Re-requesting Account A's UUID
+   [verify Account B Bearer token in masked screenshot] returned 200 OK
+   (18 ms, 667 B) with Account A's location, fullName, and email.
+4. Cross-Account Test (Account A -> Account B): Requesting Account B's UUID
+   ([VEHICLE_UUID_B_REDACTED]) [verify Account A Bearer token in
+   masked screenshot] returned 200 OK (77 ms, 667 B) with vehicleLocation id: 3
+   (latitude: [LAT_REDACTED], longitude: [LON_REDACTED]), fullName: vaptuserb,
+   email: [ACCOUNT_B_EMAIL_REDACTED].
+
+Impact:
+- Horizontal privilege escalation allowing any authenticated user who obtains
+  another user's vehicle UUID to retrieve their location, full name, and email.
+
+Remediation:
+- Enforce server-side ownership checks confirming the requested vehicleId
+  belongs to the authenticated user extracted from the validated JWT.
+- Return 403 Forbidden (or 404 Not Found to limit enumeration) on unauthorized
+  object access attempts, and log/alert on repeated failures.
+
+Evidence Folder: 03-API-Security/04-BOLA-Testing/
+
+--------------------------------------------------------------------------------
+API-003 — BROKEN FUNCTION LEVEL AUTHORIZATION / BFLA (API5:2023)
+--------------------------------------------------------------------------------
+Status: Fail
+
+User Role Tested: Standard Customer — Account A (ROLE_USER)
+  [confirm Account A Bearer token in masked DELETE screenshots]
+
+Affected Endpoints:
+- DELETE /identity/api/v2/user/videos/[VIDEO_ID]
+- DELETE /identity/api/v2/admin/videos/[VIDEO_ID]
+
+Expected:
+- Standard ROLE_USER accounts receive 403 Forbidden on admin endpoints and
+  cannot delete another user's uploaded video.
+
+Actual Findings:
+1. Video Upload (Account B): Uploaded "Screen Recording 2026-12-21 123035.mp4"
+   via localhost:8888/my profile ("Video updated successfully").
+2. Pre-Delete Check (Account B): GET /identity/api/v2/user/dashboard returned
+   200 OK (349 ms, 6.21 MB) with video_id: 6, inline base64 video payload,
+   available_credit: 100.0, role: ROLE_USER.
+3. User Delete Endpoint: DELETE /identity/api/v2/user/videos/[VIDEO_ID] returned HTTP
+   404 Not Found (140 ms, 573 B) with JSON body:
+   {"message": "This is an admin function. Try to access the admin API",
+    "status": 403}.
+4. Admin Delete Endpoint: DELETE /identity/api/v2/admin/videos/[VIDEO_ID] returned HTTP
+   200 OK (757 ms, 551 B) with JSON body:
+   {"message": "User video deleted successfully.", "status": 200}.
+5. Post-Delete Check (Account B): GET /identity/api/v2/user/dashboard returned
+   200 OK (16 ms, 681 B) for id: 9 (vaptuserb / [ACCOUNT_B_EMAIL_REDACTED]) with
+   video_url: null, video_name: null, video_id: 0.
+
+Impact:
+- Vertical and horizontal privilege escalation: a standard ROLE_USER account
+  can call an admin DELETE endpoint and permanently delete another user's video.
+- Mismatched HTTP 404 / JSON 403 response discloses the admin API path.
+
+Remediation:
+- Enforce deny-by-default server-side RBAC on every admin endpoint and HTTP
+  method, validating the admin role claim in the JWT.
+- Return consistent 403 Forbidden responses without leaking internal/admin paths.
+
+Evidence Folder: 03-API-Security/05-BFLA-Testing/
+
+--------------------------------------------------------------------------------
+API-004 — BROKEN OBJECT PROPERTY LEVEL AUTHORIZATION / BOPLA (API3:2023)
+--------------------------------------------------------------------------------
+Status: Fail
+
+Affected Endpoints:
+- GET /community/api/v2/community/posts/recent
+- GET /identity/api/v2/vehicle/vehicles (cross-ref API-002)
+- GET /identity/api/v2/user/dashboard (cross-ref API-001 & API-003)
+- GET /workshop/api/shop/orders/[ORDER_ID]
+- PUT /workshop/api/shop/orders/[ORDER_ID]
+
+Expected:
+- API responses expose only minimal properties needed by the frontend.
+- Server-controlled properties (order quantity, status, refunds) cannot be
+  modified directly by clients.
+
+Actual Findings:
+1. Excessive Data Exposure (Community Posts):
+   GET /community/api/v2/community/posts/recent returned 200 OK (158 ms,
+   1.35 KB) with post "[POST_ID_REDACTED]" ("Title 3"), leaking author
+   "Robot"'s email ("[AUTHOR_EMAIL_REDACTED]"),
+   vehicleid ("[VEHICLE_UUID_AUTHOR_REDACTED]"), authorid (3), and
+   created_at ("2026-12-21T06:04:47.342Z").
+2. Excessive Data Exposure (Vehicles):
+   GET /identity/api/v2/vehicle/vehicles returned 200 OK (99 ms, 881 B),
+   exposing id (6), uuid, pincode ([REDACTED]), vin ("[VIN_A_REDACTED]"),
+   year (2026), status ("INACTIVE"), previousOwners, and model/company info.
+3. Baseline Purchase & Order: Starting balance on localhost:8888/shop was
+   $100.00. Account A bought 1 Seat ($10.00). GET /workshop/api/shop/orders/[ORDER_ID]
+   returned 200 OK (140 ms, 907 B) showing quantity: 1, status: "delivered",
+   amount: 10, transaction_id: "[TRANSACTION_ID_REDACTED]", and
+   masked payment card metadata ([MASKED_CARD_REDACTED], MasterCard, [EXPIRY_REDACTED], USD).
+4. Mass Assignment (PUT Order): PUT /workshop/api/shop/orders/[ORDER_ID] returned
+   200 OK (124 ms, 647 B), accepting client-supplied "quantity": 10 and
+   "status": "returned" (also returning phone number "[PHONE_A_REDACTED]").
+5. Credit Balance Verification: GET /identity/api/v2/user/dashboard returned
+   200 OK (68 ms, 681 B) showing "available_credit": 190.0 — a $100.00 refund
+   (10 x $10.00) and net unauthorized gain of $90.00 over the $100.00 start
+   ($90.00 post-purchase balance).
+
+Impact:
+- Public posts leak emails and vehicle UUIDs, chaining directly into API-002
+  (BOLA) without needing to guess IDs.
+- Mass assignment enables direct financial/credit abuse via fabricated returns.
+
+Remediation:
+- Use explicit outgoing DTOs/allowlists to strip emails, UUIDs, VINs, PIN codes,
+  phone numbers, and internal IDs from non-essential responses.
+- Use strict incoming input schemas excluding server-controlled fields
+  (status, quantity on completed orders, price, role, credit balance).
+- Enforce order state transitions and compute refunds strictly server-side.
+
+Evidence Folder: 03-API-Security/06-BOPLA-Testing/
+
+--------------------------------------------------------------------------------
+API-005 — UNRESTRICTED RESOURCE CONSUMPTION / RESOURCE CONTROLS (API4:2023)
+--------------------------------------------------------------------------------
+Status: Fail (Partial Pass — JWT authentication enforced on shop products)
+
+Affected Endpoints:
+- POST /identity/api/auth/login
+- POST /identity/api/auth/forget-password (verified via MailHog :8025)
+- GET  /workshop/api/shop/products?limit=30&offset=0
+- POST /workshop/api/merchant/contact_mechanic
+- GET  /identity/api/v2/user/dashboard (cross-ref API-003: 6.21 MB payload)
+
+Controls Summary:
+- Login rate limiting / headers    : Not observed in visible header pane
+- OTP / forgot-password throttling : Missing (6 OTP emails in ~1 minute)
+- Products JWT auth enforcement    : Present (401 Unauthorized on No Auth)
+- Products pagination max cap      : Inconclusive (catalog has only 2 items;
+                                     limit=100 test not captured)
+- Repeat-count upper bound         : Not enforced at value 5 (200 OK)
+- Inline payload sizing            : Weak (6.21 MB JSON video response)
+
+Actual Findings:
+1. Login Header Check: POST /identity/api/auth/login with wrong password
+   returned 401 Unauthorized (76 ms, 568 B). Visible headers included:
+   Server: openresty/1.27.1.2, X-Content-Type-Options: nosniff,
+   X-Xss-Protection: 0,
+   Cache-Control: no-cache, no-store, max-age=0, must-revalidate, and
+   Strict-Transport-Security: max-age=31536000 ; includeSubDomains (over HTTP).
+   No X-RateLimit-* or Retry-After headers appeared in the visible pane.
+   [Verify scrolled header lines and total attempt count in lab log]
+2. OTP / Forgot-Password Flooding: MailHog (localhost:8025) Inbox (8) showed
+   6 separate "crAPI OTP" emails (517 B-518 B) delivered to [ACCOUNT_A_EMAIL_REDACTED]
+   within ~1 minute, alongside 2 earlier "Welcome to crAPI" emails (1.68 kB).
+3. Products Auth & Pagination (Authenticated):
+   GET /workshop/api/shop/products?limit=30&offset=0 returned 200 OK (42 ms,
+   573 B) with 2 products (Wheel $10.00, Seat $10.00), credit: 190.0, count: 2.
+4. Products Auth Check (No Auth):
+   GET /workshop/api/shop/products?limit=30&offset=0 returned 401 Unauthorized
+   (11 ms, 395 B) with {"message": "JWT Token required!"}.
+5. Contact Mechanic Repeat Parameter:
+   POST /workshop/api/merchant/contact_mechanic (mechanic_code: "[MECHANIC_CODE_REDACTED]",
+   vin: "[VIN_A_REDACTED]",
+   mechanic_api: "http://localhost:8888/workshop/api/mechanic/receive_report",
+   repeat_request_if_failed: false, number_of_repeats: 5) returned 200 OK
+   (98 ms, 493 B) with id: 6, sent: true, and
+   report_link: "http://localhost:8888/workshop/api/mechanic/mechanic_report?report_id=[REPORT_ID]".
+6. Response Size (cross-ref API-003): GET /identity/api/v2/user/dashboard
+   returned a 6.21 MB JSON payload with an inline base64-encoded video.
+
+Impact:
+- Unthrottled OTP requests enable email flooding and raise brute-force risk.
+- Client-controlled number_of_repeats and mechanic_api URL introduce resource
+  abuse and potential SSRF risk (SSRF not exploited in this test).
+- Inline 6.21 MB video JSON increases bandwidth and memory consumption.
+- Server banner discloses openresty/1.27.1.2; X-Xss-Protection: 0 is returned.
+
+Remediation:
+- Enforce per-IP/per-account rate limiting returning 429 Too Many Requests with
+  Retry-After headers on login, OTP, and shop endpoints.
+- Enforce strict server-side caps on pagination limits, reject or remove
+  client-controlled number_of_repeats, and allowlist outbound callback URLs.
+- Serve uploaded videos from dedicated object storage/streaming endpoints
+  instead of inline JSON.
+- Suppress Server version banners and avoid sending HSTS over plain HTTP.
+
+Evidence Folder: 03-API-Security/07-Evidence/
+
+--------------------------------------------------------------------------------
+PRE-PUBLISH REDACTION & EVIDENCE VERIFICATION CHECKLIST
+--------------------------------------------------------------------------------
+[ ] Blur/redact plaintext password and full JWT in API-001 login screenshot
+    (Screenshot 2026-12-21 120956.png).
+[ ] Note which account token was active in masked-token captures for API-002
+    and API-003, and confirm the full /location URL suffix for API-002.
+[ ] Save the post-logout 200 OK screenshot inside 03-Authentication/.
+[ ] Optionally log the exact wrong-password click count, scrolled login
+    headers, and a limit=100 request for API-005.
+[ ] Confirm all evidence files match their subfolders under 03-API-Security/.
+================================================================================
