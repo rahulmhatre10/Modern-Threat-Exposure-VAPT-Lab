@@ -1,0 +1,32 @@
+================================================================================
+PHASE 6 — NETWORK VULNERABILITY ASSESSMENT REPORT (FINAL & SANITIZED)
+================================================================================
+Assessment Date   : December 22, 2026 (Updated Dec 24, 2026)
+Assessment Subnet : 192.168.131.0/24 (VMnet1 Host-only)
+Scanner Host      : Kali Linux VM (192.168.131.130)
+Target Assessed   : Windows 10 VM (192.168.131.131)
+Traffic Capture   : OWASP Juice Shop (http://192.168.131.1:3000)
+Tools Used        : Nmap 7.94, Wireshark, PowerShell
+
+1. HOST DISCOVERY (01-Host-Discovery/)
+- Command: nmap -sn 192.168.131.0/24 -oN network-discovery.txt
+- 256 IPs scanned in 29.48s; 192.168.131.130 responded (Win FW dropped ICMP on .1/.131).
+- Note: 01-host-discovery.png exists locally; network-discovery.txt still to be saved if needed.
+
+2. SERVICE INVENTORY (windows10-ports.txt & windows10-services.txt)
+- 135/tcp open msrpc         (svchost, PID 916)  — Microsoft Windows RPC
+- 139/tcp open netbios-ssn   (System, PID 4)     — Microsoft Windows netbios-ssn
+- 445/tcp open microsoft-ds? (System, PID 4)     — Version undetected; verify SMB
+- OS: Windows (CPE: cpe:/o:microsoft:windows) | 997 closed | 3389/tcp closed.
+- Default Win10 FW filtered all 1,000 ports; ports opened only after lab FW adjustment.
+
+3. WINDOWS 10 FIREWALL STATUS (05-Findings/)
+- Domain / Private / Public: Enabled = True | DefaultInboundAction = NotConfigured (blocks inbound).
+
+4. WIRESHARK CAPTURE (04-Captures/NET-002-HTTP-Packet-Evidence.txt)
+- Total: 504 packets | http.request = 55 (Cookie: headers) | http.authorization = 22 (RS256 JWTs)
+- Frame 81 (1,140/1,140 B): Set-Cookie: token=[REDACTED]; Path=/ (CWE-1004 confirmed)
+- Frame 459 (499/499 B): HTTP 200 OK JSON "email": "[REDACTED]"
+- Frame 34 alone was TCP ACK (Len: 0). NET-002 CONFIRMED (CWE-319, 6.5 Med* provisional).
+- Raw juice-shop-traffic.pcapng kept LOCAL ONLY (never uploaded to GitHub).
+================================================================================
