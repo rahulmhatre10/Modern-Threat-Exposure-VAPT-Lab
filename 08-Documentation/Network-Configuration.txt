@@ -1,0 +1,12 @@
+PROJECT NETWORK CONFIGURATION
+
+Windows 11 Host VMnet1 : 192.168.131.1
+Kali Linux VM          : 192.168.131.130
+Windows 10 Target VM   : 192.168.131.131
+Lab Subnet             : 192.168.131.0/24
+Network Mode           : VMware Host-only (VMnet1)
+
+Local Targets (stopped when idle):
+- OWASP Juice Shop : http://192.168.131.1:3000
+- OWASP crAPI      : http://localhost:8888
+- MailHog UI       : http://localhost:8025
