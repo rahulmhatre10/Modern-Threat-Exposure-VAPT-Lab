@@ -1,0 +1,32 @@
+================================================================================
+NET-002 — FORENSIC HTTP PACKET EVIDENCE (REDACTED, PORTFOLIO-SAFE)
+================================================================================
+Capture File       : juice-shop-traffic.pcapng (LOCAL ONLY — EXCLUDED FROM GITHUB!)
+Size / Packets     : 176,196 bytes | 504 total packets (268 TCP/3000, 234 UDP, 2 ARP)
+Wireshark Filter   : http.request       -> 55 requests (all 55 include Cookie: header)
+Wireshark Filter   : http.authorization -> 22 requests (all RS256 Bearer JWTs)
+HTTP Responses     : 55 (20 x 200 OK | 34 x 304 Not Modified | 1 x 101 Switching Fr 156)
+
+WHY FRAME 34 ALONE WAS INSUFFICIENT:
+- Frame 34: 192.168.131.130:48750 -> 192.168.131.1:3000 [TCP ACK 0x010] Len: 0
+
+VERIFIED CLEARTEXT FRAMES (ZERO SECRET VALUES DISPLAYED):
+- Frame  22 : GET / HTTP/1.1                              [Cookie: redacted (4 names)]
+- Frame  71 : HTTP/1.1 200 OK (/socket.io/)               [Plaintext HTTP confirmed]
+- Frame  73 : GET /assets/i18n/en.json                    [Bearer RS256 JWT + Cookie]
+- Frame  76 : GET /rest/admin/application-version         [Bearer RS256 JWT + Cookie]
+- Frame  77 : GET /rest/admin/application-configuration   [Bearer RS256 JWT + Cookie]
+- Frame  78 : GET /api/Challenges/?name=Score%20Board     [Bearer RS256 JWT + Cookie]
+- Frame  79 : GET /rest/user/whoami?fields=email          [Bearer RS256 JWT + Cookie]
+- Frame  81 : HTTP/1.1 304 (1,140/1,140 B, CRLFCRLF)      [Set-Cookie: token=[REDACT]; Path=/]
+              -> HttpOnly absent (CWE-1004 confirmed); CWE-614 omitted (HTTP lab)
+- Frame 156 : HTTP/1.1 101 Switching Protocols            [Plaintext WebSocket upgrade]
+- Frame 455 : GET /rest/user/whoami?fields=email          [Bearer RS256 JWT + Cookie]
+- Frame 459 : HTTP/1.1 200 OK (499/499 B, TCP 53906)      [JSON "email": "[REDACTED]"]
+Cookie names observed (names only): token, continueCode, language, welcomebanner_status
+
+VERDICT:
+- NET-002 (CWE-319 Cleartext Transmission): CONFIRMED (Open)
+- Provisional CVSS 3.1: 6.5 (Medium) — CVSS:3.1/AV:A/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+  (Alternatives: AC:H = 5.3 Medium; C:L = 4.3 Medium)
+================================================================================
