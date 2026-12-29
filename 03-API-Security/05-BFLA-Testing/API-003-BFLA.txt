@@ -1,0 +1,33 @@
+[SANITIZED PORTFOLIO COPY — See Modern-Threat-Exposure-VAPT-Final-Complete.xlsx for authoritative Phase 7-8 statuses]
+
+Finding ID: API-003
+
+Name:
+Broken Function Level Authorization (BFLA)
+
+User role:
+Standard Customer — Account A ([ACCOUNT_A_EMAIL_REDACTED], role: ROLE_USER) [verify Account A's token was active for the DELETE requests]
+
+Function requested:
+DELETE /identity/api/v2/admin/videos/[VIDEO_ID] (compared against DELETE /identity/api/v2/user/videos/[VIDEO_ID])
+
+Expected access:
+Access denied (403 Forbidden) on both endpoints because a standard ROLE_USER account should not be able to invoke an administrative function or delete another user's video.
+
+Actual response:
+1. Video Upload (Account B): Uploaded "Screen Recording 2026-12-21 123035.mp4" via localhost:8888/my profile; crAPI displayed "Success — Video updated successfully."
+2. Pre-Delete Verification (Account B): GET /identity/api/v2/user/dashboard returned 200 OK (349 ms, 6.21 MB) with "video_id": 6, "video_name": "Screen Recording 2026-12-21 123035.mp4", "available_credit": 100.0, and "role": "ROLE_USER".
+3. Regular User Delete Endpoint (Account A token): DELETE /identity/api/v2/user/videos/[VIDEO_ID] returned HTTP 404 Not Found (140 ms, 573 B) with JSON body {"message": "This is an admin function. Try to access the admin API", "status": 403}. Note the mismatched HTTP status (404 vs. JSON 403) and the error message hinting directly at the admin endpoint.
+4. Admin Delete Endpoint (Account A token): DELETE /identity/api/v2/admin/videos/[VIDEO_ID] returned HTTP 200 OK (757 ms, 551 B) with JSON body {"message": "User video deleted successfully.", "status": 200}.
+5. Post-Delete Verification (Account B): Re-running GET /identity/api/v2/user/dashboard returned 200 OK (16 ms, 681 B) for id: 9 (vaptuserb / [ACCOUNT_B_EMAIL_REDACTED]) with "video_url": null, "video_name": null, and "video_id": 0, confirming Account B's video was permanently deleted.
+
+Status:
+Fail
+
+Security impact:
+Vertical and horizontal privilege escalation. A standard ROLE_USER account can invoke an administrative DELETE endpoint (/identity/api/v2/admin/videos/{video_id}) without server-side role or ownership validation and permanently delete another user's uploaded video. In addition, the /user/videos/{video_id} error response discloses the existence of the admin API and returns an inconsistent HTTP 404 status code alongside a JSON status of 403.
+
+Remediation:
+- Enforce deny-by-default server-side role-based access control (RBAC) on every administrative endpoint and HTTP method, verifying that the authenticated JWT carries an explicit admin role before executing the action.
+- Enforce object ownership checks on user-facing video endpoints so standard users cannot affect other users' resources.
+- Return consistent HTTP status codes (403 Forbidden for unauthorized role access) with generic error messages that do not leak internal or administrative API paths.
