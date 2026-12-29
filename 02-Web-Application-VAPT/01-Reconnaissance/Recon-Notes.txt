@@ -1,0 +1,21 @@
+target URL ([http://192.168.131.1:3000](http://192.168.131.1:3000))
+key endpoints (/rest/user/login, /rest/products/search, /rest/basket/{id})
+
+HTTP method/status code notes-
+curl -I http://192.168.131.1:3000
+HTTP/1.1 200 OK
+Access-Control-Allow-Origin: *
+X-Content-Type-Options: nosniff
+X-Frame-Options: SAMEORIGIN
+Permissions-Policy: payment=(self)
+X-Recruiting: /#/jobs
+Accept-Ranges: bytes
+Cache-Control: public, max-age=0
+Last-Modified: Tue, 08 Dec 2026 18:34:58 GMT
+ETag: W/"2700-1a256effc50"
+Content-Type: text/html; charset=UTF-8
+Content-Length: 9984
+Vary: Accept-Encoding
+Date: Fri, 18 Dec 2026 13:19:11 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
