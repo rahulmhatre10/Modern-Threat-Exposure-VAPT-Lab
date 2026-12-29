@@ -1,0 +1,46 @@
+[SANITIZED PORTFOLIO COPY — See Modern-Threat-Exposure-VAPT-Final-Complete.xlsx for authoritative Phase 7-8 statuses]
+
+Finding ID: API-004
+
+Name:
+Broken Object Property Level Authorization (BOPLA) — Excessive Data Exposure & Mass Assignment
+
+Affected endpoints:
+- GET /community/api/v2/community/posts/recent
+- GET /identity/api/v2/vehicle/vehicles (cross-reference API-002)
+- GET /identity/api/v2/user/dashboard (cross-reference API-001 & API-003)
+- GET /workshop/api/shop/orders/[ORDER_ID]
+- PUT /workshop/api/shop/orders/[ORDER_ID]
+
+Exposed / modifiable properties:
+- Read (Excessive Data Exposure):
+  * Community posts feed: author email ("[AUTHOR_EMAIL_REDACTED]"), author vehicleid ("[VEHICLE_UUID_AUTHOR_REDACTED]"), authorid (3), and account created_at timestamp.
+  * Vehicle details: internal id (6), uuid ("[VEHICLE_UUID_A_REDACTED]"), pincode ([REDACTED]), vin ("[VIN_A_REDACTED]"), and previousOwners.
+  * Shop order / dashboard responses: user phone number ("[PHONE_A_REDACTED]"), internal IDs, role ("ROLE_USER"), masked payment card metadata (card_type, card_expiry, card_owner_name, card_number), and inline encoded video data when uploaded (6.21 MB in API-003).
+- Write (Mass Assignment):
+  * PUT /workshop/api/shop/orders/[ORDER_ID] accepted client-supplied "quantity" (changed from 1 to 10) and "status" (changed from "delivered" to "returned").
+
+Expected:
+- Public and user-facing API responses should only return the minimal properties needed by the frontend.
+- Server-controlled properties such as order quantity, order status, and refund amounts must be rejected or ignored when modified by a client.
+
+Actual:
+1. Excessive Data Exposure (Community Posts): GET /community/api/v2/community/posts/recent returned 200 OK (158 ms, 1.35 KB) with post "[POST_ID_REDACTED]" ("Title 3"), exposing author "Robot"'s email ("[AUTHOR_EMAIL_REDACTED]"), vehicleid ("[VEHICLE_UUID_AUTHOR_REDACTED]"), authorid (3), and created_at ("2026-12-21T06:04:47.342Z").
+2. Excessive Data Exposure (Vehicles): GET /identity/api/v2/vehicle/vehicles returned 200 OK (99 ms, 881 B) exposing id (6), uuid ("[VEHICLE_UUID_A_REDACTED]"), pincode ([REDACTED]), vin ("[VIN_A_REDACTED]"), year (2026), status ("INACTIVE"), previousOwners, and vehicle model/company details (MG Motor Hector Plus).
+3. Baseline Balance & Purchase: Account A ([ACCOUNT_A_EMAIL_REDACTED]) started with an available balance of $100.00 on localhost:8888/shop and purchased 1 Seat ($10.00).
+4. Order Baseline: GET /workshop/api/shop/orders/[ORDER_ID] returned 200 OK (140 ms, 907 B) showing product "Seat" ($10.00, id: 1), "quantity": 1, "status": "delivered", transaction_id "[TRANSACTION_ID_REDACTED]", and payment details (amount: 10, card_number: "[MASKED_CARD_REDACTED]", card_owner_name: "vaptusera", card_type: "MasterCard", card_expiry: "[EXPIRY_REDACTED]", currency: "USD").
+5. Mass Assignment (PUT Order): PUT /workshop/api/shop/orders/[ORDER_ID] returned 200 OK (124 ms, 647 B) accepting the modified "quantity": 10 and "status": "returned" (also returning the user's phone number "[PHONE_A_REDACTED]" in the response).
+6. Financial Impact Verification: Re-running GET /identity/api/v2/user/dashboard returned 200 OK (68 ms, 681 B) for Account A (id: 8, [ACCOUNT_A_EMAIL_REDACTED]) showing "available_credit": 190.0 — up from $100.0 (initial) / $90.0 (after buying 1 Seat), confirming a $100.00 refund (10 x $10.00) and a net unauthorized gain of $90.00.
+
+Status:
+Fail
+
+Impact:
+Two property-level authorization weaknesses were confirmed:
+- Excessive Data Exposure: Public community posts leak other users' email addresses and vehicle UUIDs, which can be chained directly with API-002 (BOLA) to query other users' vehicle locations without guessing IDs. Vehicle and order responses also include extra internal and sensitive fields beyond what the UI requires.
+- Mass Assignment / Financial Abuse: An authenticated user can alter both quantity and status on a completed order to fabricate returns and inflate their account credit balance ($100.00 -> $90.00 -> $190.00).
+
+Remediation:
+- Filter outgoing API responses using explicit DTOs/allowlists so raw database entities, emails, vehicle UUIDs, VINs, PIN codes, and internal IDs are not serialized to clients unnecessarily.
+- Bind incoming PUT/POST/PATCH request bodies to strict input schemas/allowlists that exclude server-controlled properties (such as status, quantity on completed orders, price, role, and balance).
+- Enforce order state transitions and compute refund amounts strictly on the server based on the original verified transaction record.
